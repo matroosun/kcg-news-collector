@@ -5,6 +5,12 @@ on:
     # UTC 기준. 22:07 UTC = 한국시간 07:07 (정각 혼잡을 피해 7분)
     - cron: "7 22 * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - collect.py
+      - .github/workflows/collect.yml
+      - trigger/**
 
 permissions:
   contents: write
