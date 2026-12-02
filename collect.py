@@ -12,6 +12,7 @@ import re
 import sys
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -74,20 +75,24 @@ def search(query: str, cid: str, secret: str, start_at: datetime) -> list[dict]:
 def main() -> int:
     cid = os.environ.get("NAVER_CLIENT_ID")
     secret = os.environ.get("NAVER_CLIENT_SECRET")
-    if not cid or not secret:
-        print("NAVER_CLIENT_ID / NAVER_CLIENT_SECRET 시크릿이 없습니다.", file=sys.stderr)
-        return 1
+    missing = [n for n, v in (("NAVER_CLIENT_ID", cid), ("NAVER_CLIENT_SECRET", secret)) if not v]
 
     start_at, end_at = window(datetime.now(KST))
     articles: dict[str, dict] = {}
     errors = []
 
-    for part, queries in QUERIES.items():
+    if missing:
+        errors.append("시크릿 없음: " + ", ".join(missing))
+    for part, queries in ({} if missing else QUERIES).items():
         for q in queries:
             try:
                 found = search(q, cid, secret, start_at)
-            except Exception as e:  # 한 검색어가 실패해도 나머지는 계속
-                errors.append(f"{q}: {e}")
+            except urllib.error.HTTPError as e:  # 한 검색어가 실패해도 나머지는 계속
+                body = e.read().decode("utf-8", "replace")[:200]
+                errors.append(f"{q}: HTTP {e.code} {body}")
+                continue
+            except Exception as e:
+                errors.append(f"{q}: {type(e).__name__} {e}")
                 continue
             for it in found:
                 pub = parsedate_to_datetime(it["pubDate"]).astimezone(KST)
@@ -125,7 +130,10 @@ def main() -> int:
     (out / f"{end_at:%Y-%m-%d}.json").write_text(text, encoding="utf-8")
     (out / "latest.json").write_text(text, encoding="utf-8")
     print(f"{result['window_kst']} 기사 {result['count']}건, 오류 {len(errors)}건")
-    return 0 if not errors or articles else 1
+    (out / "status.json").write_text(json.dumps({
+        "generated_kst": result["generated_kst"], "count": result["count"],
+        "errors": errors[:10]}, ensure_ascii=False, indent=1), encoding="utf-8")
+    return 0
 
 
 if __name__ == "__main__":
