@@ -1,0 +1,32 @@
+name: 해경 뉴스 수집
+
+on:
+  schedule:
+    # UTC 기준. 22:07 UTC = 한국시간 07:07 (정각 혼잡을 피해 7분)
+    - cron: "7 22 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 수집
+        env:
+          NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
+          NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
+        run: python collect.py
+      - name: 저장
+        run: |
+          git config user.name "kcg-news-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          git commit -m "뉴스 수집 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')" || echo "변경 없음"
+          git push
